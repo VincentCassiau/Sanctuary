@@ -12,9 +12,9 @@ ns.locales.itIT = L
 -- General
 L["ADDON_LOADED_ACTIVE"] = "Attivo. Digita /sanc per aprire."
 L["ADDON_LOADED_INACTIVE"] = "Inattivo."
-L["CHANGELOG_1_2_0_TITLE"] = "Novità della versione 1.2.0:"
-L["CHANGELOG_1_2_0_LANGUAGES"] = "Sanctuary parla anche italiano, tedesco, spagnolo, portoghese e russo, e la sua lingua si può scegliere nella scheda Avanzate."
-L["CHANGELOG_1_2_0_POLISH"] = "Correzioni all'interfaccia."
+L["CHANGELOG_1_2_1_TITLE"] = "Novità della versione 1.2.1:"
+L["CHANGELOG_1_2_1_PATCH"] = "Aggiornato per la patch 12.1.7."
+L["CHANGELOG_1_2_1_MAIL"] = "L'eliminazione della posta delle persone filtrate funziona di nuovo."
 L["SANCTUARY_ENABLED"] = "Protezione attivata."
 L["SANCTUARY_DISABLED"] = "Protezione disattivata."
 L["LOG_CLEARED"] = "Registro svuotato."

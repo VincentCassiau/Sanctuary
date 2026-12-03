@@ -28,9 +28,9 @@ L["ADDON_LOADED_INACTIVE"] = "Inactive."
 -- One line per point, printed under the load line for a day after the first
 -- login that follows an update. Spelt out one by one on purpose: a line built
 -- from a number is a line no translator can find.
-L["CHANGELOG_1_2_0_TITLE"] = "New in 1.2.0:"
-L["CHANGELOG_1_2_0_LANGUAGES"] = "Sanctuary also speaks German, Spanish, Portuguese, Russian and Italian, and its language can be picked in the Advanced tab."
-L["CHANGELOG_1_2_0_POLISH"] = "Interface fixes."
+L["CHANGELOG_1_2_1_TITLE"] = "New in 1.2.1:"
+L["CHANGELOG_1_2_1_PATCH"] = "Updated for patch 12.1.7."
+L["CHANGELOG_1_2_1_MAIL"] = "Deleting mail from filtered people works again."
 L["SANCTUARY_ENABLED"] = "Protection enabled."
 L["SANCTUARY_DISABLED"] = "Protection disabled."
 L["LOG_CLEARED"] = "Journal cleared."
