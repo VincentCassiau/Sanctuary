@@ -2940,7 +2940,7 @@ end
 -- window -- which had no command at all and was reached through a raw /run --
 -- has one too, and so does the lockdown probe that used to be a slash command.
 -- No entry names a command any more: there are none left to name.
-for _, id in ipairs({ "sim_invite", "sim_bnet", "sim_bnetfriend", "diag_chat",
+for _, id in ipairs({ "client_check", "sim_invite", "sim_bnet", "sim_bnetfriend", "diag_chat",
     "diag_chat_lockdown", "diag_sound_open", "diag_sound_invite",
     "diag_popup_invite", "diag_popup_duel", "diag_popup_guild",
     "diag_popup_list" }) do
@@ -2972,6 +2972,99 @@ for _, entry in ipairs(ns.DIAGNOSTIC_CATALOG) do
         "diagnostic " .. entry.id .. " returns a readable line")
     equal(result.failed, nil, "diagnostic " .. entry.id .. " runs without error")
 end
+
+-- The client check, the one click of a patch day. The client's API
+-- documentation is played as 12.1.7 publishes it, cut down to the events
+-- Sanctuary reads by position. A function of its own: the one around it is at
+-- Lua's ceiling of 200 locals.
+;(function()
+    local savedDocumentation, savedLoader = APIDocumentation, C_AddOns.LoadAddOn
+    local chatPayload = { "text", "playerName", "languageName", "channelName",
+        "playerName2", "specialFlags", "zoneChannelID", "channelIndex",
+        "channelBaseName", "languageID", "lineID", "guid", "bnSenderID",
+        "isMobile", "isSubtitle", "hideSenderInLetterbox", "suppressRaidIcons",
+        "discordInfo" }
+    local invite1217 = { "name", "isTank", "isHealer", "isDamage", "isNativeRealm",
+        "isCrossShard", "allowMultipleRoles", "inviterGUID", "questSessionActive" }
+    local invite1215 = { "name", "isTank", "isHealer", "isDamage", "isNativeRealm",
+        "allowMultipleRoles", "inviterGUID", "questSessionActive" }
+    local function documentation(inviteNames)
+        local events = {}
+        local function add(event, names)
+            local payload = {}
+            for i, name in ipairs(names) do payload[i] = { Name = name } end
+            events[#events + 1] = { LiteralName = event, Payload = payload }
+        end
+        add("PARTY_INVITE_REQUEST", inviteNames)
+        add("DUEL_REQUESTED", { "playerName" })
+        add("GUILD_INVITE_REQUEST", { "inviter", "guildName", "guildAchievementPoints" })
+        add("CHAT_MSG_SYSTEM", chatPayload)
+        add("CHAT_MSG_BN_WHISPER", chatPayload)
+        for _, row in ipairs(ns.CHAT_KINDS) do add(row.event, chatPayload) end
+        return { events = events }
+    end
+    local loads = {}
+    APIDocumentation = nil
+    C_AddOns.LoadAddOn = function(name)
+        loads[#loads + 1] = name
+        APIDocumentation = documentation(invite1217)
+        return true
+    end
+
+    local result = ns.runDiagnosticById("client_check")
+    equal(result.failed, nil, "the client check runs without error")
+    check(result.text:find("Diagnostic client check: PASS", 1, true) ~= nil,
+        "a 12.1.7 client passes the client check")
+    equal(#loads, 1, "it loads the client's API documentation")
+    equal(loads[1], "Blizzard_APIDocumentationGenerated", "the one the game's /api command reads")
+    check(result.text:find("PARTY_INVITE_REQUEST.inviterGUID at 8: OK", 1, true) ~= nil,
+        "the inviter's GUID is documented where the handler reads it")
+    check(result.text:find("hook InboxFrame:Update (mail scan): OK", 1, true) ~= nil,
+        "the mail scan is hooked")
+    check(result.text:find("(mail icon): OK", 1, true) ~= nil, "and so is the mail icon")
+    local logged = lastDebug("CLIENT_CHECK")
+    check(logged ~= nil and logged.data.verdict == "PASS", "the verdict goes to the debug log")
+    ns.runDiagnosticById("client_check")
+    equal(#loads, 1, "a second run reads the documentation already loaded")
+
+    -- The layout before 12.1.7: the GUID one place earlier. This is what the
+    -- check would have said on patch day.
+    APIDocumentation = documentation(invite1215)
+    result = ns.runDiagnosticById("client_check")
+    check(result.text:find("Diagnostic client check: FAIL (failed=1 unknown=0)", 1, true) ~= nil,
+        "a client whose invitation carries the GUID elsewhere fails the check")
+    check(result.text:find("PARTY_INVITE_REQUEST.inviterGUID at 8, documented at 7: FAIL", 1, true) ~= nil,
+        "and the line says where the GUID went")
+
+    -- An argument the client no longer documents is a failure, not a pass.
+    local stripped = documentation(invite1217)
+    stripped.events[1].Payload[8] = { Name = "inviterWoWGUID" }
+    APIDocumentation = stripped
+    result = ns.runDiagnosticById("client_check")
+    check(result.text:find("PARTY_INVITE_REQUEST.inviterGUID at 8, not documented: FAIL", 1, true) ~= nil,
+        "an argument renamed or removed fails the check")
+
+    -- A copy that declares another interface than the client's.
+    APIDocumentation = documentation(invite1217)
+    local declared = addonMetadata.Interface
+    addonMetadata.Interface = "120100"
+    result = ns.runDiagnosticById("client_check")
+    check(result.text:find("interface client=120007 addon=120100: FAIL", 1, true) ~= nil,
+        "an interface behind the client's fails the check")
+    addonMetadata.Interface = declared
+
+    -- No documentation: the check says it could not answer, never that it passed.
+    APIDocumentation = nil
+    C_AddOns.LoadAddOn = function() return false, "DISABLED" end
+    result = ns.runDiagnosticById("client_check")
+    check(result.text:find("Diagnostic client check: INCOMPLETE", 1, true) ~= nil,
+        "without the documentation the check is incomplete, not passed")
+    check(result.text:find("api documentation: DISABLED", 1, true) ~= nil, "and it says why")
+    check(result.text:find("PARTY_INVITE_REQUEST.inviterGUID at 8: UNKNOWN", 1, true) ~= nil,
+        "each argument it could not read says so")
+
+    APIDocumentation, C_AddOns.LoadAddOn = savedDocumentation, savedLoader
+end)()
 
 -- The group invitation popup: masked, then put back. The old step left it on
 -- screen, invisible and clickable, until a /reload -- that is what disappears.
@@ -7535,7 +7628,7 @@ assertModelAtRest()
 -- reaches it. The size of the reference is pinned: a key added or removed on
 -- purpose moves this number with it, and one lost by accident stops here.
 do
-    local REFERENCE_KEYS = 260
+    local REFERENCE_KEYS = 262
 
     local handle = assert(io.open(repoRoot .. "/Sanctuary.toc", "r"))
     local manifest = handle:read("a")
@@ -11154,7 +11247,7 @@ equal(resultText and resultText:GetText(), ns.L["DIAG_RESULT_EMPTY"],
 local SENSITIVE_DIAGNOSTIC_ID = "sim_bnetfriend"
 local MANUAL_DIAGNOSTIC_IDS = { "diag_sound_open", "diag_sound_invite" }
 local SKIPPED_DIAGNOSTIC_IDS = { "sim_channel_spam", "mail_scan" }
-local BULK_DIAGNOSTIC_IDS = { "sim_invite", "sim_bnet", "diag_chat",
+local BULK_DIAGNOSTIC_IDS = { "client_check", "sim_invite", "sim_bnet", "diag_chat",
     "diag_chat_lockdown", "diag_popup_invite", "diag_popup_duel", "diag_popup_guild",
     "diag_popup_list" }
 
