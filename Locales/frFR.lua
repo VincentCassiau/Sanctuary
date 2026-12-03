@@ -13,9 +13,9 @@ ns.locales.frFR = L
 -- General
 L["ADDON_LOADED_ACTIVE"] = "Actif. Tapez /sanc pour ouvrir."
 L["ADDON_LOADED_INACTIVE"] = "Inactif."
-L["CHANGELOG_1_2_0_TITLE"] = "Nouveau dans la 1.2.0 :"
-L["CHANGELOG_1_2_0_LANGUAGES"] = "Sanctuary parle aussi allemand, espagnol, portugais, russe et italien, et sa langue se choisit dans l'onglet Avancé."
-L["CHANGELOG_1_2_0_POLISH"] = "Corrections de l'interface."
+L["CHANGELOG_1_2_1_TITLE"] = "Nouveau dans la 1.2.1 :"
+L["CHANGELOG_1_2_1_PATCH"] = "À jour pour le patch 12.1.7."
+L["CHANGELOG_1_2_1_MAIL"] = "La suppression du courrier des personnes filtrées fonctionne de nouveau."
 L["SANCTUARY_ENABLED"] = "Protection activée."
 L["SANCTUARY_DISABLED"] = "Protection désactivée."
 L["LOG_CLEARED"] = "Journal vidé."

@@ -957,7 +957,7 @@ for _, event in ipairs({
     check(eventFrames[event] ~= nil, "the add-on registers " .. event)
 end
 
-equal(ns.VERSION, "1.2.0", "version exported")
+equal(ns.VERSION, "1.2.1", "version exported")
 equal(#muted, 0, "no global sound files muted at rest")
 equal(StaticPopupDialogs.PARTY_INVITE.sound, nil, "party invite dialog sound suppressed while group filter active")
 equal(StaticPopupDialogs.DUEL_REQUESTED.sound, nil, "duel dialog sound suppressed while duel filter active")
@@ -5199,11 +5199,11 @@ fire("ADDON_LOADED", "Sanctuary")
 equal(#chatMessages, 4, "a file from the previous build gets the title and one line per point")
 check(chatMessages[1]:find(ns.L["ADDON_LOADED_ACTIVE"], 1, true) ~= nil,
     "the load line still comes first")
-check(chatMessages[2]:find(ns.L["CHANGELOG_1_2_0_TITLE"], 1, true) ~= nil,
+check(chatMessages[2]:find(ns.L["CHANGELOG_1_2_1_TITLE"], 1, true) ~= nil,
     "then the title line naming the version")
-check(chatMessages[3]:find(ns.L["CHANGELOG_1_2_0_LANGUAGES"], 1, true) ~= nil,
+check(chatMessages[3]:find(ns.L["CHANGELOG_1_2_1_PATCH"], 1, true) ~= nil,
     "then one line per point")
-check(chatMessages[4]:find(ns.L["CHANGELOG_1_2_0_POLISH"], 1, true) ~= nil,
+check(chatMessages[4]:find(ns.L["CHANGELOG_1_2_1_MAIL"], 1, true) ~= nil,
     "in the order they are written")
 equal(#playedSounds, 0, "an update is worth two lines of chat and no sound")
 equal(popup.shown, false, "and no window")

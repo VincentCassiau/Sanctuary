@@ -12,9 +12,9 @@ ns.locales.deDE = L
 -- General
 L["ADDON_LOADED_ACTIVE"] = "Aktiv. Gib /sanc ein, um das Fenster zu öffnen."
 L["ADDON_LOADED_INACTIVE"] = "Inaktiv."
-L["CHANGELOG_1_2_0_TITLE"] = "Neu in 1.2.0:"
-L["CHANGELOG_1_2_0_LANGUAGES"] = "Sanctuary spricht jetzt auch Deutsch, Spanisch, Portugiesisch, Russisch und Italienisch, und seine Sprache lässt sich im Reiter „Erweitert“ auswählen."
-L["CHANGELOG_1_2_0_POLISH"] = "Korrekturen an der Oberfläche."
+L["CHANGELOG_1_2_1_TITLE"] = "Neu in 1.2.1:"
+L["CHANGELOG_1_2_1_PATCH"] = "Angepasst an Patch 12.1.7."
+L["CHANGELOG_1_2_1_MAIL"] = "Das Löschen von Post gefilterter Personen funktioniert wieder."
 L["SANCTUARY_ENABLED"] = "Schutz aktiviert."
 L["SANCTUARY_DISABLED"] = "Schutz deaktiviert."
 L["LOG_CLEARED"] = "Protokoll geleert."

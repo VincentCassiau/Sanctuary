@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+- Updated for patch 12.1.7, so the game no longer lists Sanctuary as out of date.
+- Deleting mail from filtered people works again. Patch 12.1.7 had broken it, and their mail stayed in the mailbox.
+- With debug mode on, the Diagnostics tab starts with a new "Check the game client" button. After a game patch, it tells you in one click whether Sanctuary still matches the game.
+
 ## 1.2.0
 
 **Sanctuary speaks your language**
