@@ -1,4 +1,4 @@
-## Interface: 120100, 120007
+## Interface: 120107
 ## Title: Sanctuary
 ## Notes: Anti-harassment protection
 ## Notes-frFR: Protection anti-harcèlement

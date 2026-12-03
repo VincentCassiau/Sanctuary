@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Sanctuary — WoW Anti-Harassment Addon
 -- Two modes: only the people you know, or everyone except the ones you block.
--- Version: 1.2.0 | Build: 20260925-1 | Interface: 120100, 120007 (Midnight)
+-- Version: 1.2.0 | Build: 20260925-1 | Interface: 120107 (Midnight)
 -- ============================================================================
 
 -- ============================================================================
@@ -5783,8 +5783,11 @@ end
 
 -- PARTY_INVITE_REQUEST: classify the inviter, synchronize with the secure
 -- popup post-hook, then use Blizzard's native decline API when blocked.
+-- 12.1.7 added isCrossShard after isNativeRealm, which moved the inviter's GUID
+-- from the seventh argument to the eighth.
 function handlers.PARTY_INVITE_REQUEST(name, isTank, isHealer, isDamage,
-    isNativeRealm, allowMultipleRoles, inviterGUID, questSessionActive)
+    isNativeRealm, isCrossShard, allowMultipleRoles, inviterGUID,
+    questSessionActive)
     if not isProtectionArmed("PARTY_INVITE") then
         clearPendingPopupDecision("PARTY_INVITE")
         unmaskVisiblePopup("PARTY_INVITE")
@@ -6423,7 +6426,7 @@ function ns.planInboxMail(index)
     return info
 end
 
--- One pass over the open mailbox. Idempotent: Blizzard calls `InboxFrame_Update`
+-- One pass over the open mailbox. Idempotent: Blizzard calls `InboxFrame:Update`
 -- again every time the pointer moves over a row.
 function ns.mailScanInbox()
     if not SanctuaryDB or not isEnabled() then return end
@@ -6527,15 +6530,22 @@ end
 -- own: ours could run first, and Blizzard would then redraw the row of a letter
 -- that is on its way out -- which would sit on screen until the server answered.
 --
+-- Since 12.1.7 that redraw is a method of the inbox, `InboxFrame:Update()`
+-- (InboxMixin), and the global `InboxFrame_Update` is gone. The frame took its
+-- own copy of the method when it was built, so the hook goes on the frame:
+-- hooked on InboxMixin, it would see none of Blizzard's calls.
+--
 -- Posted once. `Blizzard_MailFrame` is not load-on-demand (its manifest declares
--- DefaultState: enabled), so the function is there at load; the second call site
+-- DefaultState: enabled), so the frame is there at load; the second call site
 -- is a belt, not a braces.
 function ns.installMailScan()
     if mail.hooked then return true end
     if type(hooksecurefunc) ~= "function" then return false end
-    if type(_G.InboxFrame_Update) ~= "function" then return false end
+    if type(InboxFrame) ~= "table" or type(InboxFrame.Update) ~= "function" then
+        return false
+    end
     mail.hooked = true
-    hooksecurefunc("InboxFrame_Update", ns.mailScanInbox)
+    hooksecurefunc(InboxFrame, "Update", ns.mailScanInbox)
     debugLog("MAIL", { action = "HOOK_INSTALLED" })
     return true
 end

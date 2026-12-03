@@ -613,8 +613,9 @@ end
 -- Blizzard's redraw, cut down to what the add-on hangs off: it fills the seven
 -- rows of the page and empties the ones it does not use. It is called on every
 -- MAIL_INBOX_UPDATE and again whenever the pointer crosses a row, which is the
--- whole reason the hook has to be idempotent.
-function InboxFrame_Update()
+-- whole reason the hook has to be idempotent. Shaped as on a 12.1.7 client: a
+-- method of the inbox frame (InboxMixin), with no global InboxFrame_Update left.
+function InboxFrame:Update()
     mailbox.updates = mailbox.updates + 1
     for row = 1, 7 do
         local item = mailbox.inbox[(InboxFrame.pageNum - 1) * 7 + row]
@@ -628,7 +629,7 @@ function InboxFrame_Update()
 end
 
 function MailFrame_OnEvent()
-    InboxFrame_Update()
+    InboxFrame:Update()
 end
 
 -- The mail icon of the minimap. It has no global name, so the fixture is shaped
@@ -1138,7 +1139,9 @@ UnitIsDeadOrGhost = savedUnitIsDeadOrGhost
 
 -- Popup-backed system messages are filtered from chat but not block-logged from
 -- CHAT_MSG_SYSTEM; PARTY_INVITE_REQUEST owns the durable log because it carries
--- the inviter GUID.
+-- the inviter GUID. Every PARTY_INVITE_REQUEST fired in full here has the 12.1.7
+-- payload: isCrossShard after isNativeRealm, then allowMultipleRoles, then the
+-- GUID.
 inGroup = false
 inRaid = false
 inInstance = false
@@ -1149,7 +1152,7 @@ filtered = chatFilters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", normalSystemMessa
 check(filtered, "popup-backed invite system message suppressed")
 fire("CHAT_MSG_SYSTEM", normalSystemMessage)
 equal(#SanctuaryDB.log, beforeLogs, "popup-backed system invite does not preempt event log")
-fire("PARTY_INVITE_REQUEST", "Normalbad", false, false, true, true, false, "Player-System-1")
+fire("PARTY_INVITE_REQUEST", "Normalbad", false, false, true, true, false, false, "Player-System-1")
 equal(#SanctuaryDB.log, beforeLogs + 1, "party invite event logs popup-backed invite")
 equal(SanctuaryDB.log[#SanctuaryDB.log].guid, "Player-System-1", "party invite event preserves inviter GUID")
 runTimers()
@@ -1861,7 +1864,7 @@ check(ns.areInviteSoundsMuted(), "blocked party invite uses active native sound 
 local popupShowLog = lastDebug("POPUP")
 check(popupShowLog ~= nil, "blocked party popup show logs runtime state")
 check(popupShowLog.data.deadOrGhost, "blocked party popup show reports dead or ghost state")
-fire("PARTY_INVITE_REQUEST", "Harasser", false, false, true, true, false, "Player-1")
+fire("PARTY_INVITE_REQUEST", "Harasser", false, false, true, true, false, false, "Player-1")
 equal(popup.alpha, 0, "blocked popup remains masked")
 equal(declinedGroups, beforeBlockedDeclines + 1, "blocked group invite declined by Sanctuary handler")
 local popupDecision = lastDebug("POPUP_DECISION")
@@ -1900,7 +1903,7 @@ local beforeTrustedDeclines = declinedGroups
 StaticPopup_Show("PARTY_INVITE", "Friend vous invite dans un groupe.")
 equal(popup.alpha, 0, "trusted popup guarded before event decision")
 equal(#playedSounds, 0, "trusted party popup native sounds suppressed before decision")
-fire("PARTY_INVITE_REQUEST", "Friend", false, false, true, true, false, "Player-2")
+fire("PARTY_INVITE_REQUEST", "Friend", false, false, true, true, false, false, "Player-2")
 equal(popup.alpha, 1, "trusted popup restored")
 equal(declinedGroups, beforeTrustedDeclines, "trusted invite not declined by Sanctuary handler")
 equal(#playedSounds, 2, "trusted party invite replays native popup sounds after allow")
@@ -1923,7 +1926,7 @@ runTimers()
 -- StaticPopup_Show post-hook, avoiding both flash and false blocking.
 playedSounds = {}
 SanctuaryDB.debugLog = {}
-fire("PARTY_INVITE_REQUEST", "Friend", false, false, true, true, false, "Player-3")
+fire("PARTY_INVITE_REQUEST", "Friend", false, false, true, true, false, false, "Player-3")
 popupDecision = lastDebug("POPUP_DECISION")
 check(popupDecision ~= nil, "trusted Sanctuary-first invite logs popup decision")
 equal(popupDecision.data.order, "event_first", "trusted Sanctuary-first invite reports event-first ordering")
@@ -1942,7 +1945,7 @@ runTimers()
 
 playedSounds = {}
 local beforeSanctuaryFirstBlockedDeclines = declinedGroups
-fire("PARTY_INVITE_REQUEST", "Anotherbad", false, false, true, true, false, "Player-4")
+fire("PARTY_INVITE_REQUEST", "Anotherbad", false, false, true, true, false, false, "Player-4")
 StaticPopup_Show("PARTY_INVITE", "Anotherbad vous invite dans un groupe.")
 equal(popup.alpha, 0, "blocked decision survives Sanctuary-first ordering")
 equal(declinedGroups, beforeSanctuaryFirstBlockedDeclines + 1, "Sanctuary-first blocked invite declined by handler")
@@ -6603,6 +6606,10 @@ equal(ns.getMailAttachments(), "keep", "and so does an answer for what is inside
 SanctuaryDB.mail.minimapIcon = "sometimes"
 equal(ns.getMailIcon(), "normal", "and so does one for the icon")
 
+-- The inbox is redrawn by InboxFrame:Update() since 12.1.7, and the scan hangs
+-- off that method or off nothing at all.
+check(ns.installMailScan(), "the mail scan is hooked on InboxFrame:Update, as on a 12.1.7 client")
+
 local function armMailFixture()
     resetModelState()
     guildMembers = { "Guildmate-TestRealm" }
@@ -6973,7 +6980,7 @@ mailbox.shown = false
 mailbox.pending = false
 mailbox.target = nil
 ns.resetMailScan()
-InboxFrame_Update()
+InboxFrame:Update()
 resetModelState()
 SanctuaryDB.mail.mode = asFound.mailMode
 SanctuaryDB.mail.attachments = asFound.mailAttachments
