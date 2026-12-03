@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Sanctuary — WoW Anti-Harassment Addon
 -- Two modes: only the people you know, or everyone except the ones you block.
--- Version: 1.2.0 | Build: 20260925-1 | Interface: 120100, 120007 (Midnight)
+-- Version: 1.2.0 | Build: 20261203-1 | Interface: 120107 (Midnight)
 -- ============================================================================
 
 -- ============================================================================
@@ -19,7 +19,7 @@ local VERSION = "1.2.0"
 -- and nothing else: it is printed verbatim in every report, and a report can be
 -- handed to a third party, so the identifier must not leak what is being
 -- investigated or which internal item it belongs to.
-local BUILD_ID = "20260925-1"
+local BUILD_ID = "20261203-1"
 
 local PREFIX = "|cFF66CCFF[Sanctuary]|r "
 local COLOR_ON = "|cFF00FF00"
@@ -5783,8 +5783,11 @@ end
 
 -- PARTY_INVITE_REQUEST: classify the inviter, synchronize with the secure
 -- popup post-hook, then use Blizzard's native decline API when blocked.
+-- 12.1.7 added isCrossShard after isNativeRealm, which moved the inviter's GUID
+-- from the seventh argument to the eighth.
 function handlers.PARTY_INVITE_REQUEST(name, isTank, isHealer, isDamage,
-    isNativeRealm, allowMultipleRoles, inviterGUID, questSessionActive)
+    isNativeRealm, isCrossShard, allowMultipleRoles, inviterGUID,
+    questSessionActive)
     if not isProtectionArmed("PARTY_INVITE") then
         clearPendingPopupDecision("PARTY_INVITE")
         unmaskVisiblePopup("PARTY_INVITE")
@@ -6423,7 +6426,7 @@ function ns.planInboxMail(index)
     return info
 end
 
--- One pass over the open mailbox. Idempotent: Blizzard calls `InboxFrame_Update`
+-- One pass over the open mailbox. Idempotent: Blizzard calls `InboxFrame:Update`
 -- again every time the pointer moves over a row.
 function ns.mailScanInbox()
     if not SanctuaryDB or not isEnabled() then return end
@@ -6527,17 +6530,30 @@ end
 -- own: ours could run first, and Blizzard would then redraw the row of a letter
 -- that is on its way out -- which would sit on screen until the server answered.
 --
+-- Since 12.1.7 that redraw is a method of the inbox, `InboxFrame:Update()`
+-- (InboxMixin), and the global `InboxFrame_Update` is gone. The frame took its
+-- own copy of the method when it was built, so the hook goes on the frame:
+-- hooked on InboxMixin, it would see none of Blizzard's calls.
+--
 -- Posted once. `Blizzard_MailFrame` is not load-on-demand (its manifest declares
--- DefaultState: enabled), so the function is there at load; the second call site
+-- DefaultState: enabled), so the frame is there at load; the second call site
 -- is a belt, not a braces.
 function ns.installMailScan()
     if mail.hooked then return true end
     if type(hooksecurefunc) ~= "function" then return false end
-    if type(_G.InboxFrame_Update) ~= "function" then return false end
+    if type(InboxFrame) ~= "table" or type(InboxFrame.Update) ~= "function" then
+        return false
+    end
     mail.hooked = true
-    hooksecurefunc("InboxFrame_Update", ns.mailScanInbox)
+    hooksecurefunc(InboxFrame, "Update", ns.mailScanInbox)
     debugLog("MAIL", { action = "HOOK_INSTALLED" })
     return true
+end
+
+-- Whether each of the two mailbox hooks found what it hangs off. Read by the
+-- client check, which is where a hook that quietly found nothing shows up.
+function ns.getMailHookState()
+    return mail.hooked == true, mail.iconHooked == true
 end
 
 -- The mail icon on the minimap. It carries no global name: it is
@@ -7487,6 +7503,137 @@ end
 end
 
 -- ----------------------------------------------------------------------------
+-- Client check: what a new patch can break, in one click
+-- ----------------------------------------------------------------------------
+
+-- Patch 12.1.7 broke two things without a single error on screen: a hook that
+-- found nothing to hang off, and an event that moved the inviter's GUID one
+-- argument along. This check asks the running client the three questions a
+-- patch day needs answered. Does the interface this copy declares match the
+-- client's? Did every hook on Blizzard's interface find its target? Is every
+-- event argument Sanctuary reads by position still where the handler reads
+-- it, according to the client's own API documentation?
+--
+-- One function, every helper inside it: this section is close to Lua's
+-- ceiling of 200 live locals.
+local function runClientCheck()
+    local lines, failed, unknown = {}, 0, 0
+    local function report(status, text)
+        if status == "FAIL" then failed = failed + 1 end
+        if status == "UNKNOWN" then unknown = unknown + 1 end
+        lines[#lines + 1] = "  " .. text .. ": " .. status
+    end
+
+    -- The interface the client runs and the one the AddOns list grades this
+    -- copy against. Both come from the debug snapshot's own reader.
+    local build = ns.getClientBuildContext()
+    local client, declared = build.clientInterface, build.addonInterface
+    local interfaceStatus = "UNKNOWN"
+    if type(client) == "number" and type(declared) == "number" then
+        interfaceStatus = client == declared and "OK" or "FAIL"
+    end
+    report(interfaceStatus, string.format("interface client=%s addon=%s",
+        tostring(client), tostring(declared)))
+
+    local mailScan, mailIcon = ns.getMailHookState()
+    report(mailScan and "OK" or "FAIL", "hook InboxFrame:Update (mail scan)")
+    report(mailIcon and "OK" or "FAIL", "hook MinimapCluster.IndicatorFrame.MailFrame (mail icon)")
+    local chatApi = ns.getInstrumentationHealth().chatFilterApiUsed
+    report((chatApi == "legacy" or chatApi == "chatframeutil") and "OK" or "FAIL",
+        "chat filter registry=" .. tostring(chatApi))
+
+    -- Every argument read by its position, named as Blizzard's documentation
+    -- names it. A handler that starts reading another position belongs here,
+    -- or the check vouches for a layout nobody reads.
+    local expected = {
+        { "PARTY_INVITE_REQUEST", "name", 1 },
+        { "PARTY_INVITE_REQUEST", "inviterGUID", 8 },
+        { "DUEL_REQUESTED", "playerName", 1 },
+        { "GUILD_INVITE_REQUEST", "inviter", 1 },
+        { "GUILD_INVITE_REQUEST", "guildName", 2 },
+        { "CHAT_MSG_SYSTEM", "text", 1 },
+        { "CHAT_MSG_BN_WHISPER", "text", 1 },
+        { "CHAT_MSG_BN_WHISPER", "playerName", 2 },
+        { "CHAT_MSG_BN_WHISPER", "bnSenderID", 13 },
+    }
+    for _, row in ipairs(ns.CHAT_KINDS or {}) do
+        expected[#expected + 1] = { row.event, "text", 1 }
+        expected[#expected + 1] = { row.event, "playerName", 2 }
+        expected[#expected + 1] = { row.event, "lineID", 11 }
+    end
+
+    -- The documentation the game's /api command reads, generated from the
+    -- client itself and loaded on demand. It stays in memory until the next
+    -- /reload, which is why nothing but this check asks for it.
+    local docs, docState = nil, "loaded"
+    if type(APIDocumentation) ~= "table" or type(APIDocumentation.events) ~= "table"
+        or #APIDocumentation.events == 0 then
+        local loader = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
+        if type(loader) ~= "function" then
+            docState = "no_loader"
+        else
+            local ok, loaded, why = pcall(loader, "Blizzard_APIDocumentationGenerated")
+            if not ok then
+                docState = "error"
+            elseif not loaded then
+                docState = safeText(why, 40, "not_loaded")
+            end
+        end
+    end
+    if docState == "loaded" then
+        if type(APIDocumentation) == "table" and type(APIDocumentation.events) == "table" then
+            docs = {}
+            for _, info in ipairs(APIDocumentation.events) do
+                if type(info) == "table" and type(info.LiteralName) == "string" then
+                    docs[info.LiteralName] = info
+                end
+            end
+        else
+            docState = "no_documentation"
+        end
+    end
+    lines[#lines + 1] = "  api documentation: " .. docState
+
+    for _, want in ipairs(expected) do
+        local event, field, position = want[1], want[2], want[3]
+        local found
+        local info = docs and docs[event]
+        if info and type(info.Payload) == "table" then
+            for index, arg in ipairs(info.Payload) do
+                if type(arg) == "table" and arg.Name == field then
+                    found = index
+                    break
+                end
+            end
+        end
+        local label = string.format("%s.%s at %d", event, field, position)
+        if not docs then
+            report("UNKNOWN", label)
+        elseif not found then
+            report("FAIL", label .. ", not documented")
+        elseif found ~= position then
+            report("FAIL", label .. ", documented at " .. found)
+        else
+            report("OK", label)
+        end
+    end
+
+    local verdict = failed > 0 and "FAIL" or (unknown > 0 and "INCOMPLETE" or "PASS")
+    debugLog("CLIENT_CHECK", {
+        verdict = verdict, failed = failed, unknown = unknown,
+        clientInterface = tostring(client), addonInterface = tostring(declared),
+        documentation = docState,
+    })
+    table.insert(lines, 1, string.format("Diagnostic client check: %s (failed=%d unknown=%d)",
+        verdict, failed, unknown))
+    -- Not `failed`: the catalogue reads that key as "this diagnostic threw".
+    return { verdict = verdict, failures = failed, unknowns = unknown,
+        text = table.concat(lines, "\n") }
+end
+
+ns.runClientCheck = runClientCheck
+
+-- ----------------------------------------------------------------------------
 -- Diagnostic catalogue (debug panel)
 -- ----------------------------------------------------------------------------
 
@@ -7503,6 +7650,16 @@ end
 -- is hearing one, then the other. `skipBulk = true` is that same exclusion
 -- without the tooltip that goes with `manual`: the entry keeps its own `tipKey`.
 ns.DIAGNOSTIC_CATALOG = {
+    {
+        -- First, so "run them all" opens with it: on a patch day it is the one
+        -- answer every other line depends on.
+        id = "client_check",
+        labelKey = "DIAG_CLIENT_CHECK",
+        tipKey = "DIAG_TIP_CLIENT_CHECK",
+        run = function()
+            return { text = runClientCheck().text }
+        end,
+    },
     {
         id = "sim_invite",
         labelKey = "DIAG_SIM_INVITE",
